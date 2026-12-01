@@ -17,6 +17,7 @@ pub const CURRENCY_SELECT_MODAL: SwapKey = SwapKey("finance-currency-selection-m
 pub const CURRENCY_DELETE_MODAL: SwapKey = SwapKey("finance-currency-delete-modal");
 pub const JOURNAL_CREATE_MODAL: SwapKey = SwapKey("finance-journal-create-modal");
 pub const JOURNAL_GENERATE_MODAL: SwapKey = SwapKey("finance-journal-generate-modal");
+pub const JOURNAL_REGENERATE_MODAL: SwapKey = SwapKey("finance-journal-regenerate-modal");
 pub const JOURNAL_EDIT_MODAL: SwapKey = SwapKey("finance-journal-edit-modal");
 pub const JOURNAL_TABLE: SwapKey = SwapKey("finance-journals-table");
 pub const JOURNAL_SELECT_TABLE: SwapKey = SwapKey("finance-journal-fk-select-table");

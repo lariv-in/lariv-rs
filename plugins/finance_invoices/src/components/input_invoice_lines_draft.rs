@@ -883,6 +883,7 @@ mod tests {
             ..Default::default()
         })
         .into_string();
+        let _ = std::fs::write("/tmp/invoice_lines_dump.html", &html); // TEMP-DUMP
         assert!(html.contains("x-init="));
         assert!(
             !html.contains(r#"querySelector('input[type="hidden"]"#),

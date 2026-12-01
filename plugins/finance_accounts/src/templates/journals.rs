@@ -3,9 +3,9 @@ use maud::{Markup, html};
 
 use lariv_core::components::picker::RenderPickerSelect;
 use lariv_core::components::{
-    ButtonModalForm, ButtonSubmit, Crumb, DetailHeader, FieldLink, FieldText, FieldTitle,
+    ButtonDeletePost, ButtonModalForm, ButtonSubmit, Crumb, DetailHeader, FieldLink, FieldText, FieldTitle,
     FilterClauseView, FormOpts, ListFilterBuilder, ObjectList, ShellChrome, TableButtonFilter,
-    TableColumnHeader, TableRow, breadcrumbs, button_modal_form, button_submit, column_sort_url,
+    TableColumnHeader, TableRow, breadcrumbs, button_delete_post_route, button_modal_form, button_submit, column_sort_url,
     container_column, container_row, data_table_list, data_table_list_refresh, detail,
     detail_header, field_link, field_text, field_title, form, form_hx_get_picker_route,
     form_hx_get_route, form_hx_post_route, form_hx_post_url, label, list_filter_builder,
@@ -32,15 +32,16 @@ use crate::{
         JOURNAL_CREATE_MODAL, JOURNAL_DELETE_MODAL, JOURNAL_EDIT_MODAL, JOURNAL_ENTRY_CREATE_MODAL,
         JOURNAL_ENTRY_DELETE_MODAL, JOURNAL_ENTRY_EDIT_MODAL, JOURNAL_ENTRY_SELECT_MODAL,
         JOURNAL_ENTRY_SELECT_TABLE, JOURNAL_GENERATE_MODAL, JOURNAL_SELECT_MODAL,
-        JOURNAL_SELECT_TABLE, JOURNAL_TABLE,
+        JOURNAL_REGENERATE_MODAL, JOURNAL_SELECT_TABLE, JOURNAL_TABLE,
     },
     routes::{
-        AccountDetailRouteTag, JournalCreateGetRouteTag, JournalCreatePostRouteTag,
+        AccountDetailRouteTag, JournalCopyPostRouteTag, JournalCreateGetRouteTag, JournalCreatePostRouteTag,
         JournalDeleteGetRouteTag, JournalDetailRouteTag, JournalEditGetRouteTag,
         JournalEditPostRouteTag, JournalEntryCreateGetRouteTag, JournalEntryCreatePostRouteTag,
         JournalEntryDeleteGetRouteTag, JournalEntryDeletePostRouteTag, JournalEntryDetailRouteTag,
         JournalEntryEditGetRouteTag, JournalEntryEditPostRouteTag, JournalGenerateGetRouteTag,
-        JournalGeneratePostRouteTag, JournalListRouteTag, JournalSelectRouteTag,
+        JournalGeneratePostRouteTag, JournalListRouteTag, JournalRegenerateGetRouteTag,
+        JournalRegeneratePostRouteTag, JournalSelectRouteTag,
     },
 };
 
@@ -464,6 +465,23 @@ impl JournalDetailPage {
                                 classes: "btn-outline",
                                 ..Default::default()
                             }))
+                            (button_modal_form(ButtonModalForm {
+                                name: "p_finance_accounts.JournalRegenerateForm",
+                                href: &JournalRegenerateGetRouteTag::new(self.id).url(),
+                                form_post_url: &JournalRegeneratePostRouteTag::new(self.id).path(),
+                                modal_uid: JOURNAL_REGENERATE_MODAL.id(),
+                                label: "Regenerate journal",
+                                classes: "btn-outline",
+                                ..Default::default()
+                            }))
+                            (button_delete_post_route(
+                                JournalCopyPostRouteTag::new(self.id),
+                                ButtonDeletePost {
+                                    label: "Copy journal",
+                                    confirm: "Create a copy of this journal? Its entries are not copied.",
+                                    classes: "btn-outline",
+                                },
+                            ))
                         }))
                     }
                     div class="mt-6" {
@@ -566,6 +584,44 @@ impl RenderTemplate for JournalEditModalPage {
                     ..Default::default()
                 }))
             },
+        )
+    }
+}
+
+#[derive(Generic)]
+pub struct JournalRegenerateModalPage {
+    pub id: i64,
+    pub error: String,
+}
+
+impl RenderTemplate for JournalRegenerateModalPage {
+    fn render(&self, _chrome: &ShellChrome) -> Markup {
+        modal_keyed(
+            JOURNAL_REGENERATE_MODAL,
+            "",
+            form(
+                &CsrfToken::current(),
+                FormOpts {
+                    title: "Regenerate journal",
+                    subtitle: "Every source document in this journal is regenerated from its current templates, and its journal entry is overwritten. This cannot be undone.",
+                    attrs: form_hx_post_url(
+                        JOURNAL_REGENERATE_MODAL,
+                        &JournalRegeneratePostRouteTag::new(self.id).path(),
+                    ),
+                    form_error: Some(self.error.as_str()).filter(|e| !e.is_empty()),
+                    inputs: html! {},
+                    actions: html! {
+                        (container_row("flex justify-end gap-2 mt-2", html! {
+                            (button_submit(ButtonSubmit {
+                                label: "Regenerate",
+                                classes: "btn-primary",
+                                ..Default::default()
+                            }))
+                        }))
+                    },
+                    ..Default::default()
+                },
+            ),
         )
     }
 }

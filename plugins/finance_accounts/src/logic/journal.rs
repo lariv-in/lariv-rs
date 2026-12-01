@@ -304,6 +304,137 @@ pub async fn migrate_to_new_journal(
     Ok(saved)
 }
 
+/// Rebuild every source document's entry in `journal_id` from its current
+/// journal lines, in one transaction.
+///
+/// Each source document's `journal_lines` is called, the freshly generated entry
+/// is inserted into the same journal, the backing document is pointed at it, and
+/// the old entry is deleted. Source docs without a backing document are skipped.
+/// Returns the number of source documents regenerated.
+pub async fn regenerate_journal(
+    db: &DatabaseConnection,
+    registry: &SourceDocRegistry,
+    journal_id: i64,
+) -> Result<usize> {
+    let txn = db.begin().await?;
+    if JournalEntity::find_by_id(journal_id)
+        .one(&txn)
+        .await?
+        .is_none()
+    {
+        bail!("journal {journal_id} not found");
+    }
+    let doc_ids = query_i64_col(
+        &txn,
+        "SELECT DISTINCT source_doc_id FROM journal_entries WHERE journal_id = $1 ORDER BY source_doc_id",
+        journal_id,
+    )
+    .await?;
+    let mut regenerated = 0;
+    for doc_id in doc_ids {
+        let Some(doc) = source_doc::Entity::find_by_id(doc_id).one(&txn).await? else {
+            bail!("source document {doc_id} not found");
+        };
+        if doc.source_doc_id <= 0 {
+            continue;
+        }
+        regenerate_source_doc_entry(&txn, db, registry, &doc, journal_id).await?;
+        regenerated += 1;
+    }
+    txn.commit().await?;
+    Ok(regenerated)
+}
+
+async fn regenerate_source_doc_entry(
+    txn: &sea_orm::DatabaseTransaction,
+    db: &DatabaseConnection,
+    registry: &SourceDocRegistry,
+    doc: &source_doc::Model,
+    journal_id: i64,
+) -> Result<()> {
+    let typ = doc.source_doc_type.trim();
+    let loader = registry
+        .get(typ)
+        .ok_or_else(|| anyhow!("source document {} has unknown type {typ:?}", doc.id))?;
+    let label = format!("source document {} ({typ} #{})", doc.id, doc.source_doc_id);
+    let spec = loader
+        .journal_lines(db, doc.source_doc_id)
+        .await
+        .with_context(|| format!("journal lines for {label}"))?;
+    if spec.lines.is_empty() {
+        bail!("{label} produced no journal lines");
+    }
+    let old_entry_ids: Vec<i64> = JournalEntryEntity::find()
+        .filter(journal_entry::Column::SourceDocId.eq(doc.id))
+        .filter(journal_entry::Column::JournalId.eq(journal_id))
+        .all(txn)
+        .await?
+        .into_iter()
+        .map(|entry| entry.id)
+        .collect();
+    let lines: Vec<JournalLineSpec> = spec
+        .lines
+        .iter()
+        .map(|line| JournalLineSpec {
+            account_id: line.account_id,
+            amount: line.amount,
+        })
+        .collect();
+    let (new_entry_id, new_items) =
+        insert_journal_entry(txn, spec.datetime, journal_id, doc.id, &lines)
+            .await
+            .with_context(|| format!("insert journal entry for {label}"))?;
+    let item_ids: Vec<i64> = new_items.iter().map(|item| item.id).collect();
+    loader
+        .adopt_journal_entry(
+            txn,
+            doc.source_doc_id,
+            journal_id,
+            new_entry_id,
+            &item_ids,
+            &spec.line_item_indexes,
+        )
+        .await
+        .with_context(|| format!("repoint {label} at journal entry {new_entry_id}"))?;
+    for old_entry_id in old_entry_ids {
+        delete_where(
+            txn,
+            "DELETE FROM journal_entry_items WHERE journal_entry_id = $1",
+            old_entry_id,
+        )
+        .await?;
+        delete_where(
+            txn,
+            "DELETE FROM journal_entries WHERE id = $1",
+            old_entry_id,
+        )
+        .await
+        .with_context(|| format!("delete old journal entry {old_entry_id} of {label}"))?;
+    }
+    Ok(())
+}
+
+/// Create a new journal with the same name (suffixed), currency, and flags.
+/// Entries are not copied.
+pub async fn copy_journal(db: &DatabaseConnection, journal_id: i64) -> Result<journal::Model> {
+    let src = JournalEntity::find_by_id(journal_id)
+        .one(db)
+        .await?
+        .ok_or_else(|| anyhow!("journal {journal_id} not found"))?;
+    let now = Utc::now();
+    Ok(journal::ActiveModel {
+        created_at: Set(Some(now)),
+        updated_at: Set(Some(now)),
+        name: Set(format!("{} (copy)", src.name)),
+        is_active: Set(src.is_active),
+        is_mutable: Set(src.is_mutable),
+        currency_id: Set(src.currency_id),
+        ..Default::default()
+    }
+    .insert(db)
+    .await?)
+}
+
 /// Replace one source document's entries with lines from its current template.
 async fn rebuild_source_doc_on_journal(
     txn: &sea_orm::DatabaseTransaction,

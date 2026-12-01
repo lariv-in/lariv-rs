@@ -55,6 +55,9 @@ lariv_core::define_plugin_routes! {
         get JournalDetailRouteTag, "/finance/journals/{id}", handlers::journals::detail, authorize(FinanceAccountsView, []);
         get JournalEditGetRouteTag, "/finance/journals/{id}/edit", handlers::journals::edit_get, modal, authorize(FinanceAccountsMutate, []);
         post JournalEditPostRouteTag, "/finance/journals/{id}/edit", handlers::journals::edit_post, authorize(FinanceAccountsMutate, []);
+        get JournalRegenerateGetRouteTag, "/finance/journals/{id}/regenerate", handlers::journals::regenerate_get, modal, authorize(FinanceAccountsMutate, []);
+        post JournalRegeneratePostRouteTag, "/finance/journals/{id}/regenerate", handlers::journals::regenerate_post, authorize(FinanceAccountsMutate, []);
+        post JournalCopyPostRouteTag, "/finance/journals/{id}/copy", bare handlers::journals::copy_post, redirect, authorize(FinanceAccountsMutate, []);
         get JournalDeleteGetRouteTag, "/finance/journals/{id}/delete", handlers::journals::delete_get, modal, authorize(FinanceAccountsMutate, []);
         post JournalDeletePostRouteTag, "/finance/journals/{id}/delete", bare handlers::journals::delete_post, fragment(JOURNAL_DELETE_MODAL), authorize(FinanceAccountsMutate, []);
 
